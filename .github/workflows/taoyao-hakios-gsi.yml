@@ -76,8 +76,11 @@ jobs:
             libpcap-dev liblzfse-dev uuid-dev libffi-dev libncurses-dev \
             meson ninja-build pkg-config cmake e2fsprogs android-sdk-libsparse-utils \
             openjdk-21-jdk-headless
+          if ! command -v 7z >/dev/null 2>&1 && command -v 7zz >/dev/null 2>&1; then
+            sudo ln -s "$(command -v 7zz)" /usr/local/bin/7z
+          fi
           command -v 7z
-          7z | head -n 2
+          7z | sed -n '1,2p'
           javac -version
           sudo apt-get clean
           df -h /
@@ -127,12 +130,12 @@ jobs:
           curl -fL --retry 5 --retry-delay 5 \
             https://github.com/L1ghtmann/llvm-project/releases/download/test-210562a/iOSToolchain-x86_64.tar.xz \
             -o "$RUNNER_TEMP/iOSToolchain-x86_64.tar.xz"
-          tar -tJf "$RUNNER_TEMP/iOSToolchain-x86_64.tar.xz" | head -n 20
+          tar -tJf "$RUNNER_TEMP/iOSToolchain-x86_64.tar.xz" | sed -n '1,20p'
           tar -xJf "$RUNNER_TEMP/iOSToolchain-x86_64.tar.xz" -C "$THEOS/toolchain"
           curl -fL --retry 5 --retry-delay 5 \
             https://github.com/theos/sdks/releases/download/master-146e41f/iPhoneOS16.5.sdk.tar.xz \
             -o "$RUNNER_TEMP/iPhoneOS16.5.sdk.tar.xz"
-          tar -tJf "$RUNNER_TEMP/iPhoneOS16.5.sdk.tar.xz" | head -n 10
+          tar -tJf "$RUNNER_TEMP/iPhoneOS16.5.sdk.tar.xz" | sed -n '1,10p'
           tar -xJf "$RUNNER_TEMP/iPhoneOS16.5.sdk.tar.xz" -C "$THEOS/sdks"
           test -d "$DARWIN_SDK/usr/include"
           curl -fL --retry 5 --retry-delay 5 \
