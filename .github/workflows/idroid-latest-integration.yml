@@ -29,6 +29,8 @@ jobs:
 
       - name: Install Android NDK r29
         uses: android-actions/setup-android@v3
+        with:
+          packages: ''
       - name: Install NDK
         run: |
           sdkmanager "ndk;29.0.14206865"
