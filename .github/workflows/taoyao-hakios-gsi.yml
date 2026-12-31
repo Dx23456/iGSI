@@ -80,6 +80,7 @@ jobs:
       - name: Install Theos toolchain and iPhoneOS SDK
         run: |
           set -euxo pipefail
+          export THEOS="$HOME/theos"
           mkdir -p "$THEOS"
           bash -c "$(curl -fsSL https://raw.githubusercontent.com/theos/theos/master/bin/install-theos)"
           echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
