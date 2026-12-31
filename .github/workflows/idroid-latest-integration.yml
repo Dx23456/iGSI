@@ -28,13 +28,13 @@ jobs:
           sudo apt-get install -y git cmake ninja-build python3 patch golang-go util-linux
 
       - name: Install Android NDK r29
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
         with:
           packages: ''
       - name: Install NDK
         run: |
           sdkmanager "ndk;29.0.14206865"
-          echo "ANDROID_NDK=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK=$ANDROID_SDK_ROOT/ndk/29.0.14206865" >> "$GITHUB_ENV"
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
