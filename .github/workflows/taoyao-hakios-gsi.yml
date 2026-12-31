@@ -216,7 +216,7 @@ jobs:
           GSI_BASE_SHA256: ${{ inputs.gsi_base_sha256 }}
         run: |
           set -euxo pipefail
-          [[ "$GSI_BASE_URL" == https://dl.google.com/android/gsi/* ]]
+          [[ "$GSI_BASE_URL" == https://dl.google.com/developers/android/cinnamonbun/images/gsi/* ]]
           [[ "$GSI_BASE_SHA256" =~ ^[A-Fa-f0-9]{64}$ ]]
           curl -fL --retry 5 --retry-delay 5 "$GSI_BASE_URL" -o "$RUNNER_TEMP/aosp-gsi.zip"
           echo "$GSI_BASE_SHA256  $RUNNER_TEMP/aosp-gsi.zip" | sha256sum -c -
