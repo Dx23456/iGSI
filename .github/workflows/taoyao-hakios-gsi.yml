@@ -183,8 +183,10 @@ jobs:
         working-directory: hxnu-gsi
         run: |
           set -euxo pipefail
-          go install github.com/blacktop/ipsw/cmd/ipsw@latest
-          echo "$HOME/go/bin" >> "$GITHUB_PATH"
+          git clone --depth=1 https://github.com/blacktop/ipsw.git "$RUNNER_TEMP/ipsw-source"
+          (cd "$RUNNER_TEMP/ipsw-source" && go build -trimpath -o "$RUNNER_TEMP/ipsw" ./cmd/ipsw)
+          chmod 0755 "$RUNNER_TEMP/ipsw"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
           git clone --depth=1 https://android.googlesource.com/platform/external/avb "$RUNNER_TEMP/avb"
           install -m 0755 "$RUNNER_TEMP/avb/avbtool.py" "$RUNNER_TEMP/avbtool"
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
