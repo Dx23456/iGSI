@@ -14,7 +14,7 @@ on:
         required: true
         type: string
       confirm_base_redistribution_rights:
-        description: "I have rights to modify this base and distribute the resulting system image."
+        description: "I have reviewed Google's GSI license and am permitted to modify and distribute this derived image under its terms."
         required: true
         type: boolean
         default: false
