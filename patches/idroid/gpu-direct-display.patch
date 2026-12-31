@@ -17,7 +17,7 @@ diff --git a/gpu/host/display_out.hpp b/gpu/host/display_out.hpp
 index a6d0e6b8..ffec9e90 100644
 --- a/gpu/host/display_out.hpp
 +++ b/gpu/host/display_out.hpp
-@@ -67,6 +67,8 @@ class DisplayOut {
+@@ -65,6 +65,8 @@ class DisplayOut {
      reader_ = make_reader(&window_);
      if (!reader_) return false;
 -    const pid_t parent = display_socket::direct_parent(getenv("IDROID_DISPLAY_DIRECT"), relay.c_str());
@@ -27,7 +27,7 @@ index a6d0e6b8..ffec9e90 100644
      if (panvk_) std::thread([this] { panvk_ahb_loop(); }).detach();
      std::thread([this, parent] { link_loop(parent); }).detach();
      return true;
-@@ -793,7 +795,7 @@ class DisplayOut {
+@@ -790,7 +792,7 @@ class DisplayOut {
      char name[64];
      if (idroid_display_socket_name(name, sizeof name, getenv(IDROID_COMPANION_DISPLAY_ENV) != nullptr) == 0) return;
      for (;;) {
@@ -36,7 +36,7 @@ index a6d0e6b8..ffec9e90 100644
        if (link.retry) {
          std::this_thread::sleep_for(std::chrono::milliseconds(500));
          continue;
-@@ -804,7 +806,7 @@ class DisplayOut {
+@@ -801,7 +803,7 @@ class DisplayOut {
          pid = start_relay(socket_fd);
          if (pid < 0) return;
        } else {
