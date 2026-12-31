@@ -186,7 +186,8 @@ jobs:
           curl -fL --retry 5 --retry-delay 10 "$IPSW_URL" -o "$IPSW"
           mkdir -p "$RUNNER_TEMP/ios27"
           ipsw version
-          7z | head -n 2
+          command -v 7z
+          command -v ipsw
           userland/darwin/tools/unpack.sh "$IPSW" "$RUNNER_TEMP/ios27"
           echo "GSI_IPSW=$IPSW" >> "$GITHUB_ENV"
           echo "IOS=$RUNNER_TEMP/ios27" >> "$GITHUB_ENV"
