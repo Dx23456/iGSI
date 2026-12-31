@@ -4,13 +4,13 @@ on:
   workflow_dispatch:
     inputs:
       gsi_base_url:
-        description: "Android 17 AOSP ARM64 vanilla GSI ZIP URL."
-        default: "https://dl.google.com/android/gsi/aosp_arm64-exp-CP2A.260605.012-15430684-8e545e1e.zip"
+        description: "Android 17 QPR2 AOSP ARM64 vanilla GSI ZIP URL (CP4A.261205.010)."
+        default: "https://dl.google.com/developers/android/cinnamonbun/images/gsi/aosp_arm64-exp-CP4A.261205.010-16984108-d7a143cd.zip"
         required: true
         type: string
       gsi_base_sha256:
-        description: "SHA-256 of the Android 17 AOSP ARM64 GSI ZIP."
-        default: "8e545e1e1e977c3b43b4e54a3af463f3e7d1c3177b120e772138334e15f48f75"
+        description: "SHA-256 of the Android 17 QPR2 AOSP ARM64 GSI ZIP."
+        default: "d7a143cd766466469078c68bad82ab4e97d0276b4c6da5059875692108ce98db"
         required: true
         type: string
       confirm_base_redistribution_rights:
@@ -190,7 +190,7 @@ jobs:
           echo "$HOME/go/bin" >> "$GITHUB_PATH"
           payload-dumper-go --help >/dev/null
 
-      - name: Download and verify Android 17 AOSP ARM64 base
+      - name: Download and verify Android 17 QPR2 AOSP ARM64 base
         env:
           GSI_BASE_URL: ${{ inputs.gsi_base_url }}
           GSI_BASE_SHA256: ${{ inputs.gsi_base_sha256 }}
@@ -239,6 +239,7 @@ jobs:
           set -euxo pipefail
           IPSW="$GSI_IPSW"
           curl -fL --retry 5 --retry-delay 10 "$GSI_IPSW_URL" -o "$IPSW"
+          echo "35cb92a648aa7ed8fa1c609f4f900bc6e51e339f4b7c2e3b66ecc39f5f23906a  $IPSW" | sha256sum -c -
           test -s "$IPSW"
           mkdir -p "$RUNNER_TEMP/ios27"
           ipsw version
@@ -270,7 +271,7 @@ jobs:
           test -s "$GSI_BASE"
           test -s "$GSI_KERNEL"
 
-      - name: Build and verify HakiOS 27.2 Android 17 GSI (reuse kernel; no kernel compilation)
+      - name: Build and verify HakiOS 27.2 Android 17 QPR2 GSI (reuse kernel; no kernel compilation)
         working-directory: hxnu-gsi
         env:
           GSI_BASE: ${{ runner.temp }}/system.raw.img
