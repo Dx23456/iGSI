@@ -1,0 +1,255 @@
+name: Build HakiOS 27.2 GSI for taoyao
+
+on:
+  workflow_dispatch:
+    inputs:
+      accept_google_gsi_terms:
+        description: "I have read and accept Google's Android GSI license for this development/test build."
+        required: true
+        type: boolean
+        default: false
+      confirm_apple_ipsw_use:
+        description: "I confirm I am entitled to use the Apple IPSW fetched from Apple's server for my own build."
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: taoyao-hakios-gsi
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: inputs.accept_google_gsi_terms == true && inputs.confirm_apple_ipsw_use == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Expand runner storage
+        uses: easimon/maximize-build-space@master
+        with:
+          root-reserve-mb: 2048
+          swap-size-mb: 2048
+          remove-dotnet: 'true'
+          remove-android: 'true'
+          remove-haskell: 'true'
+          remove-codeql: 'true'
+          remove-docker-images: 'true'
+
+      - name: Install host dependencies
+        run: |
+          set -euxo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential git curl wget ca-certificates unzip xz-utils p7zip-full \
+            python3 python3-pip python3-venv perl gawk flex bison m4 autoconf automake \
+            clang-20 lld-20 llvm-20 libssl-dev zlib1g-dev libelf-dev liblz4-dev \
+            libzstd-dev libxml2-dev libusb-1.0-0-dev libcapstone-dev libpcap-dev \
+            meson ninja-build pkg-config cmake golang-go e2fsprogs android-sdk-libsparse-utils
+          sudo apt-get clean
+          df -h /
+
+      - name: Checkout HakiOS GSI build tree
+        uses: actions/checkout@v4
+        with:
+          repository: oosexgang/hxnu-mainline-kernel
+          ref: gsi
+          path: hxnu-gsi
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: Checkout HakiOS XNU source tree
+        uses: actions/checkout@v4
+        with:
+          repository: oosexgang/hxnu-mainline-kernel
+          ref: common
+          path: hxnu-common
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: Install Theos toolchain and iPhoneOS SDK
+        env:
+          THEOS: ${{ runner.temp }}/theos
+        run: |
+          set -euxo pipefail
+          mkdir -p "$THEOS"
+          bash -c "$(curl -fsSL https://raw.githubusercontent.com/theos/theos/master/bin/install-theos)"
+          echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
+          echo "$HOME/theos/bin" >> "$GITHUB_PATH"
+          echo "$HOME/theos/toolchain/linux/iphone/bin" >> "$GITHUB_PATH"
+          test -d "$HOME/theos/sdks/iPhoneOS16.5.sdk"
+          test -x "$HOME/theos/toolchain/linux/iphone/bin/ld"
+
+      - name: Build XNU as the GSI kernel
+        working-directory: hxnu-common
+        env:
+          THEOS: ${{ github.workspace }}/../theos
+          TOOLCHAIN: cctools
+          XNU_CLANG_DIR: /usr/lib/llvm-20/bin
+          MACHINE_CONFIG: GSI
+          JOBS: "2"
+        run: |
+          set -euxo pipefail
+          export THEOS="$HOME/theos"
+          export PATH="$THEOS/bin:$THEOS/toolchain/linux/iphone/bin:/usr/lib/llvm-20/bin:$PATH"
+          MACHINE_CONFIG=GSI JOBS=2 makedefs/build.sh \
+            RC_ProjectName=xnu_libraries XNU_LibAllFiles=1 XNU_LibFlavour=GSI
+          MACHINE_CONFIG=GSI makedefs/link-gsi.sh "$RUNNER_TEMP/xnu-gsi"
+          test -s "$RUNNER_TEMP/xnu-gsi/kernel"
+
+      - name: Set up Android NDK and SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android build packages
+        run: |
+          set -euxo pipefail
+          yes | sdkmanager --licenses
+          sdkmanager "ndk;29.0.14206865" "platforms;android-37" "build-tools;37.0.0"
+          echo "ANDROID_NDK=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+
+      - name: Set up Rust for Android daemons and Arcturus
+        run: |
+          set -euxo pipefail
+          rustup toolchain install stable --profile minimal --component rust-src
+          rustup default stable
+          rustup target add aarch64-linux-android
+          rustc --version
+          cargo --version
+
+      - name: Install IPSW and AVB tools
+        run: |
+          set -euxo pipefail
+          go install github.com/blacktop/ipsw/cmd/ipsw@latest
+          echo "$HOME/go/bin" >> "$GITHUB_PATH"
+          git clone --depth=1 https://android.googlesource.com/platform/external/avb "$RUNNER_TEMP/avb"
+          install -m 0755 "$RUNNER_TEMP/avb/avbtool.py" "$RUNNER_TEMP/avbtool"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Install ldid and APFS builder
+        run: |
+          set -euxo pipefail
+          export THEOS="$HOME/theos"
+          LDID_BIN="$(find "$THEOS" -type f -name ldid -perm -111 | head -n1)"
+          test -n "$LDID_BIN"
+          echo "LDID=$LDID_BIN" >> "$GITHUB_ENV"
+          git clone --depth=1 https://github.com/linux-apfs/apfsprogs "$RUNNER_TEMP/apfsprogs"
+          bash hxnu-gsi/tools/apfs/build-mkapfs.sh "$RUNNER_TEMP/apfsprogs" "$RUNNER_TEMP/mkapfs"
+          echo "MKAPFS=$RUNNER_TEMP/mkapfs" >> "$GITHUB_ENV"
+
+      - name: Download and verify Android 17 QPR2 AOSP GSI base
+        run: |
+          set -euxo pipefail
+          URL="https://dl.google.com/developers/android/cinnamonbun/images/gsi/aosp_arm64-exp-CP4A.261205.010-16984108-d7a143cd.zip"
+          SHA="d7a143cd766466469078c68bad82ab4e97d0276b4c6da5059875692108ce98db"
+          curl -fL --retry 5 --retry-delay 5 "$URL" -o "$RUNNER_TEMP/aosp-gsi.zip"
+          echo "$SHA  $RUNNER_TEMP/aosp-gsi.zip" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/aosp-gsi"
+          unzip -q "$RUNNER_TEMP/aosp-gsi.zip" -d "$RUNNER_TEMP/aosp-gsi"
+          IMG="$(find "$RUNNER_TEMP/aosp-gsi" -name system.img -type f -print -quit)"
+          test -s "$IMG"
+          MAGIC="$(od -An -tx1 -N4 "$IMG" | tr -d ' \n')"
+          if [ "$MAGIC" = "3aff26ed" ]; then
+            simg2img "$IMG" "$RUNNER_TEMP/system.raw.img"
+          else
+            cp "$IMG" "$RUNNER_TEMP/system.raw.img"
+          fi
+          test "$(dd if="$RUNNER_TEMP/system.raw.img" bs=1 skip=1080 count=2 2>/dev/null | od -An -tx1 | tr -d ' \n')" = "53ef"
+          echo "GSI_BASE=$RUNNER_TEMP/system.raw.img" >> "$GITHUB_ENV"
+
+      - name: Download and unpack Apple's iOS 27.2 IPSW
+        working-directory: hxnu-gsi
+        run: |
+          set -euxo pipefail
+          IPSW_URL="https://updates.cdn-apple.com/2026FallFCS/22a2de9b-5ef9-44b7-9ace-62f861167fd8/iPhone12,1_27.2_24B119_Restore.ipsw"
+          IPSW="$RUNNER_TEMP/iPhone12,1_27.2_24B119_Restore.ipsw"
+          curl -fL --retry 5 --retry-delay 10 "$IPSW_URL" -o "$IPSW"
+          mkdir -p "$RUNNER_TEMP/ios27"
+          ipsw version
+          7z | head -n 2
+          userland/darwin/tools/unpack.sh "$IPSW" "$RUNNER_TEMP/ios27"
+          echo "GSI_IPSW=$IPSW" >> "$GITHUB_ENV"
+          echo "IOS=$RUNNER_TEMP/ios27" >> "$GITHUB_ENV"
+
+      - name: Prepare GSI build configuration
+        working-directory: hxnu-gsi
+        run: |
+          set -euxo pipefail
+          echo "GSI_OUT=$RUNNER_TEMP/gsi-out" >> "$GITHUB_ENV"
+          echo "GSI_KERNEL=$RUNNER_TEMP/xnu-gsi/kernel" >> "$GITHUB_ENV"
+          echo "GSI_GPU=arcturus" >> "$GITHUB_ENV"
+          echo "GSI_IOS=phone" >> "$GITHUB_ENV"
+          echo "GSI_IPSW_URL=https://updates.cdn-apple.com/2026FallFCS/22a2de9b-5ef9-44b7-9ace-62f861167fd8/iPhone12,1_27.2_24B119_Restore.ipsw" >> "$GITHUB_ENV"
+          echo "GSI_FIPS_BUILD=24B119" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "LDID=$LDID" >> "$GITHUB_ENV"
+          echo "MKAPFS=$MKAPFS" >> "$GITHUB_ENV"
+          echo "AVBTOOL=$RUNNER_TEMP/avbtool" >> "$GITHUB_ENV"
+          echo "RUSTC=$HOME/.cargo/bin/rustc" >> "$GITHUB_ENV"
+          echo "CARGO_TARGET_DIR=$RUNNER_TEMP/cargo-target" >> "$GITHUB_ENV"
+          echo "JOBS=2" >> "$GITHUB_ENV"
+          export THEOS="$HOME/theos"
+          export PATH="$THEOS/bin:$THEOS/toolchain/linux/iphone/bin:$HOME/.cargo/bin:$RUNNER_TEMP:$PATH"
+          source makedefs/env.sh
+          makedefs/toolchain.sh
+          gsi/build.sh check
+
+      - name: Build and verify taoyao HakiOS GSI
+        working-directory: hxnu-gsi
+        env:
+          GSI_OUT: ${{ runner.temp }}/gsi-out
+          GSI_BASE: ${{ runner.temp }}/system.raw.img
+          GSI_KERNEL: ${{ runner.temp }}/xnu-gsi/kernel
+          GSI_GPU: arcturus
+          GSI_IOS: phone
+          GSI_IPSW: ${{ runner.temp }}/iPhone12,1_27.2_24B119_Restore.ipsw
+          GSI_IPSW_URL: https://updates.cdn-apple.com/2026FallFCS/22a2de9b-5ef9-44b7-9ace-62f861167fd8/iPhone12,1_27.2_24B119_Restore.ipsw
+          GSI_FIPS_BUILD: 24B119
+          ANDROID_NDK: ${{ runner.temp }}/android-sdk/ndk/29.0.14206865
+          ANDROID_HOME: ${{ runner.temp }}/android-sdk
+          ANDROID_SDK_ROOT: ${{ runner.temp }}/android-sdk
+          LDID: ${{ env.LDID }}
+          MKAPFS: ${{ env.MKAPFS }}
+          AVBTOOL: ${{ runner.temp }}/avbtool
+          RUSTC: ${{ github.workspace }}/../.cargo/bin/rustc
+          CARGO_TARGET_DIR: ${{ runner.temp }}/cargo-target
+          JOBS: "2"
+        run: |
+          set -euxo pipefail
+          export THEOS="$HOME/theos"
+          export PATH="$THEOS/bin:$THEOS/toolchain/linux/iphone/bin:$HOME/.cargo/bin:$RUNNER_TEMP:$PATH"
+          source makedefs/env.sh
+          makedefs/toolchain.sh
+          gsi/build.sh check
+          gsi/build.sh all
+          gsi/build.sh verify
+          cd "$GSI_OUT/5-image"
+          sha256sum system.img > SHA256SUMS
+          xz -T0 -1 -f system.img
+          sha256sum system.img.xz > SHA256SUMS.xz
+
+      - name: Upload taoyao HakiOS GSI
+        uses: actions/upload-artifact@v4
+        with:
+          name: HakiOS-27.2-taoyao-DSU-GSI
+          path: |
+            ${{ runner.temp }}/gsi-out/5-image/system.img.xz
+            ${{ runner.temp }}/gsi-out/5-image/SHA256SUMS*
+          compression-level: 0
+          retention-days: 14
+
+      - name: Upload build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: HakiOS-taoyao-build-logs
+          path: |
+            ${{ runner.temp }}/gsi-out/.check
+            ${{ runner.temp }}/xnu-gsi
+          if-no-files-found: ignore
+          retention-days: 7
