@@ -70,8 +70,6 @@ jobs:
           fetch-depth: 1
 
       - name: Install Theos toolchain and iPhoneOS SDK
-        env:
-          THEOS: ${{ runner.temp }}/theos
         run: |
           set -euxo pipefail
           mkdir -p "$THEOS"
