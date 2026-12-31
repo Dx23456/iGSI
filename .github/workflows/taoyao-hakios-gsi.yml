@@ -4,12 +4,12 @@ on:
   workflow_dispatch:
     inputs:
       gsi_base_url:
-        description: "Official Android 17 AOSP ARM64 vanilla GSI ZIP."
+        description: "Android 17 AOSP ARM64 vanilla GSI ZIP URL."
         default: "https://dl.google.com/android/gsi/aosp_arm64-exp-CP2A.260605.012-15430684-8e545e1e.zip"
         required: true
         type: string
       gsi_base_sha256:
-        description: "SHA-256 for the Android 17 AOSP ARM64 GSI ZIP."
+        description: "SHA-256 of the Android 17 AOSP ARM64 GSI ZIP."
         default: "8e545e1e1e977c3b43b4e54a3af463f3e7d1c3177b120e772138334e15f48f75"
         required: true
         type: string
@@ -36,6 +36,22 @@ jobs:
     if: inputs.confirm_base_redistribution_rights == true && inputs.confirm_apple_ipsw_use == true && inputs.gsi_base_url != '' && inputs.gsi_base_sha256 != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    env:
+      THEOS: ${{ runner.temp }}/theos
+      XNUDEPS: ${{ runner.temp }}/xnu-12377-darwin-deps
+      TOOLCHAIN: cctools
+      XNU_CLANG_DIR: /usr/bin
+      DARWIN_SDK: ${{ runner.temp }}/theos/sdks/iPhoneOS16.5.sdk
+      LDID: /usr/local/bin/ldid
+      GSI_OUT: ${{ runner.temp }}/gsi-out
+      GSI_GPU: arcturus
+      GSI_IOS: phone
+      GSI_IPSW: ${{ runner.temp }}/iPhone12,1_27.2_24B119_Restore.ipsw
+      GSI_IPSW_URL: https://updates.cdn-apple.com/2026FallFCS/22a2de9b-5ef9-44b7-9ace-62f861167fd8/iPhone12,1_27.2_24B119_Restore.ipsw
+      GSI_FIPS_BUILD: 24B119
+      CARGO_TARGET_DIR: ${{ runner.temp }}/cargo-target
+      JOBS: "2"
+
     steps:
       - name: Expand runner storage
         uses: easimon/maximize-build-space@master
@@ -53,13 +69,24 @@ jobs:
           set -euxo pipefail
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential git curl wget ca-certificates unzip xz-utils p7zip-full \
-            python3 python3-pip python3-venv perl gawk flex bison m4 autoconf automake \
-            clang lld llvm libssl-dev zlib1g-dev libelf-dev liblz4-dev libzstd-dev \
-            libxml2-dev libusb-1.0-0-dev libcapstone-dev libpcap-dev \
-            meson ninja-build pkg-config cmake golang-go e2fsprogs android-sdk-libsparse-utils ldid
+            build-essential git curl wget ca-certificates unzip xz-utils 7zip \
+            python3 python3-pip python3-venv python3-dev perl gawk flex bison m4 \
+            autoconf automake clang lld llvm libssl-dev zlib1g-dev libelf-dev \
+            liblz4-dev libzstd-dev libxml2-dev libusb-1.0-0-dev libcapstone-dev \
+            libpcap-dev liblzfse-dev uuid-dev libffi-dev libncurses-dev \
+            meson ninja-build pkg-config cmake e2fsprogs android-sdk-libsparse-utils \
+            openjdk-21-jdk-headless
+          command -v 7z
+          7z | head -n 2
+          javac -version
           sudo apt-get clean
           df -h /
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache: false
 
       - name: Checkout HakiOS GSI build tree
         uses: actions/checkout@v4
@@ -82,14 +109,56 @@ jobs:
           echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
 
-      - name: Set up Rust for Android daemons and Arcturus
+      - name: Set up Rust nightly for Android and iOS build scripts
         run: |
           set -euxo pipefail
-          rustup toolchain install stable --profile minimal --component rust-src
-          rustup default stable
-          rustup target add aarch64-linux-android
+          rustup toolchain install nightly --profile minimal --component rust-src
+          rustup default nightly
+          rustup target add aarch64-linux-android aarch64-apple-ios
           rustc --version
           cargo --version
+          rustc --print sysroot
+
+      - name: Install Theos, iPhoneOS SDK, cctools and ldid
+        run: |
+          set -euxo pipefail
+          mkdir -p "$THEOS/toolchain" "$THEOS/sdks"
+          git clone --depth=1 --recursive https://github.com/theos/theos.git "$THEOS"
+          curl -fL --retry 5 --retry-delay 5 \
+            https://github.com/L1ghtmann/llvm-project/releases/download/test-210562a/iOSToolchain-x86_64.tar.xz \
+            -o "$RUNNER_TEMP/iOSToolchain-x86_64.tar.xz"
+          tar -tJf "$RUNNER_TEMP/iOSToolchain-x86_64.tar.xz" | head -n 20
+          tar -xJf "$RUNNER_TEMP/iOSToolchain-x86_64.tar.xz" -C "$THEOS/toolchain"
+          curl -fL --retry 5 --retry-delay 5 \
+            https://github.com/theos/sdks/releases/download/master-146e41f/iPhoneOS16.5.sdk.tar.xz \
+            -o "$RUNNER_TEMP/iPhoneOS16.5.sdk.tar.xz"
+          tar -tJf "$RUNNER_TEMP/iPhoneOS16.5.sdk.tar.xz" | head -n 10
+          tar -xJf "$RUNNER_TEMP/iPhoneOS16.5.sdk.tar.xz" -C "$THEOS/sdks"
+          test -d "$DARWIN_SDK/usr/include"
+          curl -fL --retry 5 --retry-delay 5 \
+            https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus8/ldid_linux_x86_64 \
+            -o "$RUNNER_TEMP/ldid"
+          echo "d7d8c8b06ec913b2778e3e2e0306b5383e83fafe994a3f8acf25f4a525e2a9e9  $RUNNER_TEMP/ldid" | sha256sum -c -
+          sudo install -m 0755 "$RUNNER_TEMP/ldid" "$LDID"
+          command -v "$LDID"
+          "$LDID" -h >/dev/null 2>&1 || true
+          echo "THEOS=$THEOS" >> "$GITHUB_ENV"
+          echo "XNUDEPS=$XNUDEPS" >> "$GITHUB_ENV"
+          echo "TOOLCHAIN=$TOOLCHAIN" >> "$GITHUB_ENV"
+          echo "XNU_CLANG_DIR=$XNU_CLANG_DIR" >> "$GITHUB_ENV"
+          echo "DARWIN_SDK=$DARWIN_SDK" >> "$GITHUB_ENV"
+          echo "LDID=$LDID" >> "$GITHUB_ENV"
+
+      - name: Prepare XNU userland cross-toolchain (no kernel build)
+        working-directory: hxnu-gsi
+        run: |
+          set -euxo pipefail
+          bash makedefs/toolchain.sh
+          test -x "$XNUDEPS/host/bin/xnu-clang"
+          test -x "$THEOS/toolchain/linux/iphone/bin/ld"
+          test -x "$THEOS/toolchain/linux/iphone/bin/ldid"
+          "$XNUDEPS/host/bin/xnu-clang" --version
+          echo "XNUDEPS=$XNUDEPS" >> "$GITHUB_ENV"
 
       - name: Install IPSW, AVB and APFS tools
         working-directory: hxnu-gsi
@@ -103,15 +172,21 @@ jobs:
           git clone --depth=1 https://github.com/linux-apfs/apfsprogs "$RUNNER_TEMP/apfsprogs"
           bash tools/apfs/build-mkapfs.sh "$RUNNER_TEMP/apfsprogs" "$RUNNER_TEMP/mkapfs"
           echo "MKAPFS=$RUNNER_TEMP/mkapfs" >> "$GITHUB_ENV"
+          command -v ipsw
+          ipsw version
+          command -v avbtool
+          command -v debugfs
+          command -v resize2fs
+          command -v e2fsck
+          command -v openssl
           command -v ldid
-          echo "LDID=$(command -v ldid)" >> "$GITHUB_ENV"
 
       - name: Install Android OTA payload extractor
         run: |
           set -euxo pipefail
           go install github.com/ssut/payload-dumper-go@latest
           echo "$HOME/go/bin" >> "$GITHUB_PATH"
-          payload-dumper-go --help
+          payload-dumper-go --help >/dev/null
 
       - name: Download and verify Android 17 AOSP ARM64 base
         env:
@@ -119,10 +194,8 @@ jobs:
           GSI_BASE_SHA256: ${{ inputs.gsi_base_sha256 }}
         run: |
           set -euxo pipefail
-          EXPECTED_GSI_URL="https://dl.google.com/android/gsi/aosp_arm64-exp-CP2A.260605.012-15430684-8e545e1e.zip"
-          EXPECTED_GSI_SHA256="8e545e1e1e977c3b43b4e54a3af463f3e7d1c3177b120e772138334e15f48f75"
-          test "$GSI_BASE_URL" = "$EXPECTED_GSI_URL"
-          test "$GSI_BASE_SHA256" = "$EXPECTED_GSI_SHA256"
+          [[ "$GSI_BASE_URL" == https://dl.google.com/android/gsi/* ]]
+          [[ "$GSI_BASE_SHA256" =~ ^[A-Fa-f0-9]{64}$ ]]
           curl -fL --retry 5 --retry-delay 5 "$GSI_BASE_URL" -o "$RUNNER_TEMP/aosp-gsi.zip"
           echo "$GSI_BASE_SHA256  $RUNNER_TEMP/aosp-gsi.zip" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/aosp-gsi" "$RUNNER_TEMP/payload-images"
@@ -142,7 +215,7 @@ jobs:
           test "$(dd if="$RUNNER_TEMP/system.raw.img" bs=1 skip=1080 count=2 2>/dev/null | od -An -tx1 | tr -d ' \n')" = "53ef"
           echo "GSI_BASE=$RUNNER_TEMP/system.raw.img" >> "$GITHUB_ENV"
 
-      - name: Download upstream prebuilt HakiOS GSI and extract its XNU kernel
+      - name: Download verified upstream HakiOS GSI and extract its prebuilt XNU kernel
         run: |
           set -euxo pipefail
           URL="https://github.com/oosexgang/hxnu-mainline-kernel/releases/download/gsi-27.2-20261226/HackiOS-GSI-27.2-20261226.img.xz"
@@ -151,76 +224,71 @@ jobs:
           echo "$SHA256  $RUNNER_TEMP/upstream-hakios.img.xz" | sha256sum -c -
           xz -t "$RUNNER_TEMP/upstream-hakios.img.xz"
           xz -dk "$RUNNER_TEMP/upstream-hakios.img.xz"
+          debugfs -R "stat /system/darwin/kernel" "$RUNNER_TEMP/upstream-hakios.img"
           mkdir -p "$RUNNER_TEMP/gsi-prebuilt"
           debugfs -R "dump /system/darwin/kernel $RUNNER_TEMP/gsi-prebuilt/kernel" "$RUNNER_TEMP/upstream-hakios.img"
           test -s "$RUNNER_TEMP/gsi-prebuilt/kernel"
           file "$RUNNER_TEMP/gsi-prebuilt/kernel"
           echo "GSI_KERNEL=$RUNNER_TEMP/gsi-prebuilt/kernel" >> "$GITHUB_ENV"
 
-      - name: Download and unpack Apple's iOS 27.2 IPSW
+      - name: Download and unpack iOS 27.2 IPSW for the phone-mode recipe
         working-directory: hxnu-gsi
         run: |
           set -euxo pipefail
-          IPSW_URL="https://updates.cdn-apple.com/2026FallFCS/22a2de9b-5ef9-44b7-9ace-62f861167fd8/iPhone12,1_27.2_24B119_Restore.ipsw"
-          IPSW="$RUNNER_TEMP/iPhone12,1_27.2_24B119_Restore.ipsw"
-          curl -fL --retry 5 --retry-delay 10 "$IPSW_URL" -o "$IPSW"
+          IPSW="$GSI_IPSW"
+          curl -fL --retry 5 --retry-delay 10 "$GSI_IPSW_URL" -o "$IPSW"
+          test -s "$IPSW"
           mkdir -p "$RUNNER_TEMP/ios27"
           ipsw version
-          ipsw --help >/dev/null
           userland/darwin/tools/unpack.sh "$IPSW" "$RUNNER_TEMP/ios27"
-          echo "GSI_IPSW=$IPSW" >> "$GITHUB_ENV"
+          test -s "$RUNNER_TEMP/ios27/BuildManifest.plist"
+          test -s "$RUNNER_TEMP/ios27/DeviceTree.bin"
+          test -s "$RUNNER_TEMP/ios27/var.skel"
+          BUILD="$(python3 -c 'import plistlib,sys; print(plistlib.load(open(sys.argv[1],"rb"))["ProductBuildVersion"])' "$RUNNER_TEMP/ios27/BuildManifest.plist")"
+          test "$BUILD" = "$GSI_FIPS_BUILD"
           echo "IOS=$RUNNER_TEMP/ios27" >> "$GITHUB_ENV"
 
-      - name: Prepare GSI build configuration and check dependencies
+      - name: Check every GSI build dependency
         working-directory: hxnu-gsi
         env:
           GSI_BASE: ${{ runner.temp }}/system.raw.img
           GSI_KERNEL: ${{ runner.temp }}/gsi-prebuilt/kernel
-          GSI_OUT: ${{ runner.temp }}/gsi-out
-          GSI_GPU: arcturus
-          GSI_IOS: phone
-          GSI_IPSW: ${{ runner.temp }}/iPhone12,1_27.2_24B119_Restore.ipsw
-          LDID: ${{ env.LDID }}
-          MKAPFS: ${{ env.MKAPFS }}
-          AVBTOOL: ${{ runner.temp }}/avbtool
           ANDROID_NDK: ${{ env.ANDROID_NDK }}
           ANDROID_HOME: ${{ env.ANDROID_HOME }}
+          MKAPFS: ${{ runner.temp }}/mkapfs
+          AVBTOOL: ${{ runner.temp }}/avbtool
         run: |
           set -euxo pipefail
-          echo "GSI_OUT=$RUNNER_TEMP/gsi-out" >> "$GITHUB_ENV"
-          echo "GSI_GPU=arcturus" >> "$GITHUB_ENV"
-          echo "GSI_IOS=phone" >> "$GITHUB_ENV"
-          echo "GSI_IPSW_URL=https://updates.cdn-apple.com/2026FallFCS/22a2de9b-5ef9-44b7-9ace-62f861167fd8/iPhone12,1_27.2_24B119_Restore.ipsw" >> "$GITHUB_ENV"
-          echo "GSI_FIPS_BUILD=24B119" >> "$GITHUB_ENV"
-          echo "ANDROID_NDK=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
-          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
-          echo "AVBTOOL=$RUNNER_TEMP/avbtool" >> "$GITHUB_ENV"
-          echo "JOBS=2" >> "$GITHUB_ENV"
-          gsi/build.sh list
-          gsi/build.sh check
+          export PATH="$RUNNER_TEMP:$HOME/go/bin:$PATH"
+          export GSI_OUT GSI_GPU GSI_IOS GSI_IPSW GSI_IPSW_URL GSI_FIPS_BUILD
+          export THEOS XNUDEPS TOOLCHAIN XNU_CLANG_DIR DARWIN_SDK LDID
+          export ANDROID_NDK ANDROID_HOME ANDROID_SDK_ROOT
+          export MKAPFS AVBTOOL
+          bash gsi/build.sh list
+          bash gsi/build.sh check
+          test -x "$XNUDEPS/host/bin/xnu-clang"
+          test -s "$GSI_BASE"
+          test -s "$GSI_KERNEL"
 
-      - name: Build and verify taoyao HakiOS GSI (no kernel compilation)
+      - name: Build and verify HakiOS 27.2 Android 17 GSI (reuse kernel; no kernel compilation)
         working-directory: hxnu-gsi
         env:
-          GSI_OUT: ${{ runner.temp }}/gsi-out
           GSI_BASE: ${{ runner.temp }}/system.raw.img
           GSI_KERNEL: ${{ runner.temp }}/gsi-prebuilt/kernel
-          GSI_GPU: arcturus
-          GSI_IOS: phone
-          GSI_IPSW: ${{ runner.temp }}/iPhone12,1_27.2_24B119_Restore.ipsw
-          GSI_IPSW_URL: https://updates.cdn-apple.com/2026FallFCS/22a2de9b-5ef9-44b7-9ace-62f861167fd8/iPhone12,1_27.2_24B119_Restore.ipsw
-          GSI_FIPS_BUILD: 24B119
-          LDID: ${{ env.LDID }}
-          MKAPFS: ${{ env.MKAPFS }}
+          IOS: ${{ runner.temp }}/ios27
+          MKAPFS: ${{ runner.temp }}/mkapfs
           AVBTOOL: ${{ runner.temp }}/avbtool
-          CARGO_TARGET_DIR: ${{ runner.temp }}/cargo-target
-          JOBS: "2"
         run: |
           set -euxo pipefail
-          gsi/build.sh check
-          gsi/build.sh all
-          gsi/build.sh verify
+          export PATH="$RUNNER_TEMP:$HOME/go/bin:$PATH"
+          export GSI_OUT GSI_GPU GSI_IOS GSI_IPSW GSI_IPSW_URL GSI_FIPS_BUILD
+          export THEOS XNUDEPS TOOLCHAIN XNU_CLANG_DIR DARWIN_SDK LDID
+          export ANDROID_NDK ANDROID_HOME ANDROID_SDK_ROOT
+          export MKAPFS AVBTOOL CARGO_TARGET_DIR JOBS
+          bash gsi/build.sh check
+          bash gsi/build.sh all
+          bash gsi/build.sh verify
+          test -s "$GSI_OUT/5-image/system.img"
           cd "$GSI_OUT/5-image"
           sha256sum system.img > SHA256SUMS
           xz -T0 -1 -f system.img
@@ -229,20 +297,21 @@ jobs:
       - name: Upload taoyao HakiOS GSI
         uses: actions/upload-artifact@v4
         with:
-          name: HakiOS-27.2-taoyao-DSU-GSI
+          name: HakiOS-27.2-taoyao-Android17-DSU-GSI
           path: |
             ${{ runner.temp }}/gsi-out/5-image/system.img.xz
             ${{ runner.temp }}/gsi-out/5-image/SHA256SUMS*
           compression-level: 0
           retention-days: 14
 
-      - name: Upload build logs
+      - name: Upload build logs and extracted kernel
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: HakiOS-taoyao-build-logs
+          name: HakiOS-taoyao-build-diagnostics
           path: |
             ${{ runner.temp }}/gsi-out/.check
             ${{ runner.temp }}/gsi-prebuilt/kernel
+            ${{ runner.temp }}/ios27/BuildManifest.plist
           if-no-files-found: ignore
           retention-days: 7
