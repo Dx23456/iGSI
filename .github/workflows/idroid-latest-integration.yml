@@ -30,14 +30,15 @@ jobs:
       - name: Install Android NDK r29
         uses: android-actions/setup-android@v3
       - name: Install NDK
-        run: sdkmanager "ndk;29.0.14206865"
+        run: |
+          sdkmanager "ndk;29.0.14206865"
+          echo "ANDROID_NDK=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
 
       - name: Apply all 23 integration patches and build five native components
         env:
-          ANDROID_NDK: ${{ env.ANDROID_HOME }}/ndk/29.0.14206865
           IDROID_REF: main
           JOBS: "2"
         run: |
