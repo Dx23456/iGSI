@@ -3,8 +3,16 @@ name: Build HakiOS 27.2 GSI for taoyao
 on:
   workflow_dispatch:
     inputs:
-      accept_google_gsi_terms:
-        description: "I have read and accept Google's Android GSI license for this development/test build."
+      gsi_base_url:
+        description: "Direct URL to a licensed AOSP/LineageOS arm64 GSI ZIP or raw system.img (not Google's restricted GSI binary)."
+        required: true
+        type: string
+      gsi_base_sha256:
+        description: "SHA-256 of the exact downloaded ZIP or system.img."
+        required: true
+        type: string
+      confirm_base_redistribution_rights:
+        description: "I have rights to modify this base and distribute the resulting system image."
         required: true
         type: boolean
         default: false
@@ -23,7 +31,7 @@ concurrency:
 
 jobs:
   build:
-    if: inputs.accept_google_gsi_terms == true && inputs.confirm_apple_ipsw_use == true
+    if: inputs.confirm_base_redistribution_rights == true && inputs.confirm_apple_ipsw_use == true && inputs.gsi_base_url != '' && inputs.gsi_base_sha256 != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -138,24 +146,35 @@ jobs:
           bash hxnu-gsi/tools/apfs/build-mkapfs.sh "$RUNNER_TEMP/apfsprogs" "$RUNNER_TEMP/mkapfs"
           echo "MKAPFS=$RUNNER_TEMP/mkapfs" >> "$GITHUB_ENV"
 
-      - name: Download and verify Android 17 QPR2 AOSP GSI base
+      - name: Download and verify user-provided licensed AOSP base
+        env:
+          GSI_BASE_URL: ${{ inputs.gsi_base_url }}
+          GSI_BASE_SHA256: ${{ inputs.gsi_base_sha256 }}
         run: |
           set -euxo pipefail
-          URL="https://dl.google.com/developers/android/cinnamonbun/images/gsi/aosp_arm64-exp-CP4A.261205.010-16984108-d7a143cd.zip"
-          SHA="d7a143cd766466469078c68bad82ab4e97d0276b4c6da5059875692108ce98db"
-          curl -fL --retry 5 --retry-delay 5 "$URL" -o "$RUNNER_TEMP/aosp-gsi.zip"
-          echo "$SHA  $RUNNER_TEMP/aosp-gsi.zip" | sha256sum -c -
+          case "$GSI_BASE_URL" in
+            *dl.google.com*|*developer.android.com*)
+              echo "Do not use Google's restricted prebuilt GSI binary as a derivative-work base. Supply an AOSP/LineageOS image whose license permits modification and distribution." >&2
+              exit 1
+              ;;
+          esac
+          curl -fL --retry 5 --retry-delay 5 "$GSI_BASE_URL" -o "$RUNNER_TEMP/base-download"
+          echo "$GSI_BASE_SHA256  $RUNNER_TEMP/base-download" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/aosp-gsi"
-          unzip -q "$RUNNER_TEMP/aosp-gsi.zip" -d "$RUNNER_TEMP/aosp-gsi"
-          IMG="$(find "$RUNNER_TEMP/aosp-gsi" -name system.img -type f -print -quit)"
-          test -s "$IMG"
-          MAGIC="$(od -An -tx1 -N4 "$IMG" | tr -d ' \n')"
+          if unzip -tq "$RUNNER_TEMP/base-download" >/dev/null 2>&1; then
+            unzip -q "$RUNNER_TEMP/base-download" -d "$RUNNER_TEMP/aosp-gsi"
+            IMG="$(find "$RUNNER_TEMP/aosp-gsi" -name system.img -type f -print -quit)"
+          else
+            IMG="$RUNNER_TEMP/base-download"
+          fi
+          test -n "$IMG" && test -s "$IMG"
+          MAGIC="$(od -An -tx1 -N4 "$IMG" | tr -d ' \\n')"
           if [ "$MAGIC" = "3aff26ed" ]; then
             simg2img "$IMG" "$RUNNER_TEMP/system.raw.img"
           else
             cp "$IMG" "$RUNNER_TEMP/system.raw.img"
           fi
-          test "$(dd if="$RUNNER_TEMP/system.raw.img" bs=1 skip=1080 count=2 2>/dev/null | od -An -tx1 | tr -d ' \n')" = "53ef"
+          test "$(dd if="$RUNNER_TEMP/system.raw.img" bs=1 skip=1080 count=2 2>/dev/null | od -An -tx1 | tr -d ' \\n')" = "53ef"
           echo "GSI_BASE=$RUNNER_TEMP/system.raw.img" >> "$GITHUB_ENV"
 
       - name: Download and unpack Apple's iOS 27.2 IPSW
