@@ -3,11 +3,11 @@ name: Build HakiOS 27.2 GSI for taoyao
 on:
   workflow_dispatch:
     inputs:
-      gsi_base_url:
+      gsi_base_url:https://cdn.evolution-x.org/taoyao/17/EvolutionX-17.0-20261222-taoyao-12.5-Official.zip
         description: "Direct URL to a licensed AOSP/LineageOS arm64 GSI ZIP or raw system.img (not Google's restricted GSI binary)."
         required: true
         type: string
-      gsi_base_sha256:
+      gsi_base_sha256:9099498ad61df2f8428a8fcdb14598d88c13a4a0128410c9a067f81760acccc7
         description: "SHA-256 of the exact downloaded ZIP or system.img."
         required: true
         type: string
