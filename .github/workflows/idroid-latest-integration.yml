@@ -37,7 +37,7 @@ jobs:
 
       - name: Apply all 23 integration patches and build five native components
         env:
-          ANDROID_NDK: ${{ runner.tool_cache }}/android-ndk/29.0.14206865
+          ANDROID_NDK: ${{ env.ANDROID_HOME }}/ndk/29.0.14206865
           IDROID_REF: main
           JOBS: "2"
         run: |
