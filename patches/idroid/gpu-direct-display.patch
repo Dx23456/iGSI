@@ -17,7 +17,7 @@ diff --git a/gpu/host/display_out.hpp b/gpu/host/display_out.hpp
 index a6d0e6b8..ffec9e90 100644
 --- a/gpu/host/display_out.hpp
 +++ b/gpu/host/display_out.hpp
-@@ -59,7 +59,9 @@ class DisplayOut {
+@@ -59,6 +59,8 @@ class DisplayOut {
      panvk_ = drv && strcmp(drv, "libvulkan_panfrost.so") == 0;
      reader_ = make_reader(&window_);
      if (!reader_) return false;
@@ -28,7 +28,7 @@ index a6d0e6b8..ffec9e90 100644
      std::thread([this, parent] { link_loop(parent); }).detach();
      return true;
    }
-@@ -793,6 +795,6 @@ class DisplayOut {
+@@ -793,4 +795,4 @@ class DisplayOut {
      if (idroid_display_socket_name(name, sizeof name, getenv(IDROID_COMPANION_DISPLAY_ENV) != nullptr) == 0) return;
      for (;;) {
 -      auto link = display_socket::connect_parent(parent, name);
