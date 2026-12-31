@@ -28,6 +28,14 @@ index 6380623c..ffec9e90 100644
      std::thread([this, parent] { link_loop(parent); }).detach();
      return true;
    }
+@@ -651,6 +653,7 @@ class DisplayOut {
+   void (*say_)(const char* fmt, ...);
+   uint32_t width_ = 0, height_ = 0;
+   std::string relay_;
++  bool root_display_ = false;  // IDROID_DISPLAY_DIRECT=root
+   bool panvk_ = false;
+   ANativeWindow* window_ = nullptr;  // initial window, for graphics device creation only
+   DisplayGate gate_;
 @@ -793,4 +795,4 @@ class DisplayOut {
      if (idroid_display_socket_name(name, sizeof name, getenv(IDROID_COMPANION_DISPLAY_ENV) != nullptr) == 0) return;
      for (;;) {
@@ -45,14 +53,6 @@ index 6380623c..ffec9e90 100644
        }
        {
          std::lock_guard<std::mutex> hold(lock_);
-@@ -651,6 +653,7 @@ class DisplayOut {
-   void (*say_)(const char* fmt, ...);
-   uint32_t width_ = 0, height_ = 0;
-   std::string relay_;
-+  bool root_display_ = false;  // IDROID_DISPLAY_DIRECT=root
-   bool panvk_ = false;
-   ANativeWindow* window_ = nullptr;  // initial window, for graphics device creation only
-   DisplayGate gate_;
 diff --git a/gpu/host/display_socket.hpp b/gpu/host/display_socket.hpp
 index eaaec1c9..c327ee33 100644
 --- a/gpu/host/display_socket.hpp
