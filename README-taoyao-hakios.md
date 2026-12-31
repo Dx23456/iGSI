@@ -9,7 +9,7 @@ This branch keeps the HakiOS GSI experiment separate from the iDroid integration
 - Android host-kernel candidate: `Meddax/taoyao-kernel-6.12`, branch `linux-6.12`.
 - Target: Xiaomi 12 Lite, codename `taoyao`, Qualcomm SM7325 / Snapdragon 778G / Adreno 642L.
 - HakiOS GPU mode: `GSI_GPU=arcturus`. Upstream documents Arcturus support for the Adreno A635 family, including Snapdragon 778G.
-- Android GSI base: AOSP arm64 Android 17 QPR2, build `CP4A.261205.010`.
+- Android GSI base: a user-provided AOSP/LineageOS arm64 `system.img` or ZIP, matching the taoyao vendor Android release or newer, with a license that permits modification and distribution of the resulting image.
 - iOS payload mode: `GSI_IOS=phone`. The image contains the setup recipe, not Apple's proprietary iOS system image; the phone fetches the IPSW from Apple's server on first boot.
 
 ## Important architecture distinction
@@ -30,7 +30,7 @@ It checks out Meddax's `linux-6.12` branch and follows that repository's clean (
 
 Workflow: **Build HakiOS 27.2 GSI for taoyao**.
 
-This workflow is manual because the build downloads Google's Android GSI base and Apple's IPSW. Before running it, review and accept the applicable Google GSI license and confirm your right to use the IPSW. Both confirmation inputs must be enabled. The workflow verifies the AOSP GSI archive SHA-256, builds XNU as a Linux program, builds the HakiOS Android host and Arcturus layers, builds the phone-download recipe, packages the DSU image, and runs the upstream image verification.
+This workflow is manual because the build downloads Google's Android GSI base and Apple's IPSW. Before running it, provide the direct URL and SHA-256 of an AOSP/LineageOS base whose license permits modification and distribution, and confirm that right in the workflow input. The workflow rejects Google's prebuilt GSI download domains: Google's GSI binary terms restrict modification and derivative redistribution. Also confirm your right to use the Apple IPSW fetched from Apple's server. The workflow verifies the base SHA-256, builds XNU as a Linux program, builds the HakiOS Android host and Arcturus layers, builds the phone-download recipe, packages the DSU image, and runs the upstream image verification.
 
 The expected output is `system.img.xz` plus SHA-256 files in the Actions artifact `HakiOS-27.2-taoyao-DSU-GSI`.
 
