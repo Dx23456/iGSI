@@ -1,0 +1,57 @@
+name: Rebase iDroid integration and build native components
+
+on:
+  push:
+    branches:
+      - idroid-latest-integration
+    paths:
+      - "patches/idroid/**"
+      - ".github/workflows/idroid-latest-integration.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rebase-and-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Checkout iGSI
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install host dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git cmake ninja-build python3 patch golang-go util-linux
+
+      - name: Install Android NDK r29
+        uses: android-actions/setup-android@v3
+      - name: Install NDK
+        run: sdkmanager "ndk;29.0.14206865"
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Apply all 23 integration patches and build five native components
+        env:
+          ANDROID_NDK: ${{ runner.tool_cache }}/android-ndk/29.0.14206865
+          IDROID_REF: main
+          JOBS: "2"
+        run: |
+          set -euxo pipefail
+          test -d "$ANDROID_NDK"
+          bash patches/idroid/build.sh "$RUNNER_TEMP/idroid-build"
+
+      - name: Upload native build outputs
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: idroid-main-taoyao-integration-native
+          path: |
+            ${{ runner.temp }}/idroid-build/patched-out/*.so
+            ${{ runner.temp }}/idroid-build/patched-out/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14
