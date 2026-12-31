@@ -105,7 +105,28 @@ jobs:
           set +o pipefail
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" --licenses
           set -o pipefail
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" "ndk;29.0.14206865" "platforms;android-36" "build-tools;36.0.0"
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --list > "$RUNNER_TEMP/android-sdk-packages.txt"
+          grep -Fq "ndk;29.0.14206865" "$RUNNER_TEMP/android-sdk-packages.txt" || { echo "Required NDK package is unavailable"; exit 1; }
+          if grep -Fq "platforms;android-36" "$RUNNER_TEMP/android-sdk-packages.txt"; then
+            ANDROID_PLATFORM="platforms;android-36"
+          elif grep -Fq "platforms;android-35" "$RUNNER_TEMP/android-sdk-packages.txt"; then
+            ANDROID_PLATFORM="platforms;android-35"
+          else
+            echo "No supported Android SDK platform (36 or 35) is available"
+            grep -E "platforms;android-[0-9]+" "$RUNNER_TEMP/android-sdk-packages.txt" | tail -20 || true
+            exit 1
+          fi
+          if grep -Fq "build-tools;36.0.0" "$RUNNER_TEMP/android-sdk-packages.txt"; then
+            ANDROID_BUILD_TOOLS="build-tools;36.0.0"
+          elif grep -Fq "build-tools;35.0.0" "$RUNNER_TEMP/android-sdk-packages.txt"; then
+            ANDROID_BUILD_TOOLS="build-tools;35.0.0"
+          else
+            echo "No supported Android Build Tools package (36.0.0 or 35.0.0) is available"
+            grep -E "build-tools;[0-9.]+" "$RUNNER_TEMP/android-sdk-packages.txt" | tail -20 || true
+            exit 1
+          fi
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "ndk;29.0.14206865" "$ANDROID_PLATFORM" "$ANDROID_BUILD_TOOLS"
           echo "ANDROID_NDK=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
           test -x "$ANDROID_HOME/ndk/29.0.14206865/ndk-build"
       - name: Set up Rust nightly for Android and iOS build scripts
