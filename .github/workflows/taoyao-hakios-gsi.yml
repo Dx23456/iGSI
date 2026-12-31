@@ -210,13 +210,8 @@ jobs:
           GSI_IPSW: ${{ runner.temp }}/iPhone12,1_27.2_24B119_Restore.ipsw
           GSI_IPSW_URL: https://updates.cdn-apple.com/2026FallFCS/22a2de9b-5ef9-44b7-9ace-62f861167fd8/iPhone12,1_27.2_24B119_Restore.ipsw
           GSI_FIPS_BUILD: 24B119
-          ANDROID_NDK: ${{ runner.temp }}/android-sdk/ndk/29.0.14206865
-          ANDROID_HOME: ${{ runner.temp }}/android-sdk
-          ANDROID_SDK_ROOT: ${{ runner.temp }}/android-sdk
           LDID: ${{ env.LDID }}
           MKAPFS: ${{ env.MKAPFS }}
-          AVBTOOL: ${{ runner.temp }}/avbtool
-          RUSTC: ${{ github.workspace }}/../.cargo/bin/rustc
           CARGO_TARGET_DIR: ${{ runner.temp }}/cargo-target
           JOBS: "2"
         run: |
