@@ -146,6 +146,13 @@ jobs:
           bash hxnu-gsi/tools/apfs/build-mkapfs.sh "$RUNNER_TEMP/apfsprogs" "$RUNNER_TEMP/mkapfs"
           echo "MKAPFS=$RUNNER_TEMP/mkapfs" >> "$GITHUB_ENV"
 
+      - name: Install Android OTA payload extractor
+        run: |
+          set -euxo pipefail
+          go install github.com/ssut/payload-dumper-go@latest
+          echo "$HOME/go/bin" >> "$GITHUB_PATH"
+          payload-dumper-go --help
+
       - name: Download and verify user-provided licensed AOSP base
         env:
           GSI_BASE_URL: ${{ inputs.gsi_base_url }}
@@ -160,10 +167,14 @@ jobs:
           esac
           curl -fL --retry 5 --retry-delay 5 "$GSI_BASE_URL" -o "$RUNNER_TEMP/base-download"
           echo "$GSI_BASE_SHA256  $RUNNER_TEMP/base-download" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/aosp-gsi"
+          mkdir -p "$RUNNER_TEMP/aosp-gsi" "$RUNNER_TEMP/payload-images"
           if unzip -tq "$RUNNER_TEMP/base-download" >/dev/null 2>&1; then
             unzip -q "$RUNNER_TEMP/base-download" -d "$RUNNER_TEMP/aosp-gsi"
             IMG="$(find "$RUNNER_TEMP/aosp-gsi" -name system.img -type f -print -quit)"
+            if [ -z "$IMG" ] && [ -s "$RUNNER_TEMP/aosp-gsi/payload.bin" ]; then
+              payload-dumper-go -p system -o "$RUNNER_TEMP/payload-images" "$RUNNER_TEMP/aosp-gsi/payload.bin"
+              IMG="$(find "$RUNNER_TEMP/payload-images" -name system.img -type f -print -quit)"
+            fi
           else
             IMG="$RUNNER_TEMP/base-download"
           fi
