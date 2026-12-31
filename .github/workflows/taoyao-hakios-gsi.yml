@@ -57,7 +57,7 @@ jobs:
             python3 python3-pip python3-venv perl gawk flex bison m4 autoconf automake \
             clang lld llvm libssl-dev zlib1g-dev libelf-dev liblz4-dev libzstd-dev \
             libxml2-dev libusb-1.0-0-dev libcapstone-dev libpcap-dev \
-            meson ninja-build pkg-config cmake golang-go e2fsprogs android-sdk-libsparse-utils
+            meson ninja-build pkg-config cmake golang-go e2fsprogs android-sdk-libsparse-utils ldid
           sudo apt-get clean
           df -h /
 
@@ -103,12 +103,8 @@ jobs:
           git clone --depth=1 https://github.com/linux-apfs/apfsprogs "$RUNNER_TEMP/apfsprogs"
           bash tools/apfs/build-mkapfs.sh "$RUNNER_TEMP/apfsprogs" "$RUNNER_TEMP/mkapfs"
           echo "MKAPFS=$RUNNER_TEMP/mkapfs" >> "$GITHUB_ENV"
-          LDID_BIN="$(find "$HOME" -type f -name ldid -perm -111 -print -quit || true)"
-          if [ -z "$LDID_BIN" ]; then
-            echo "ldid was not found; install it from the supported Theos toolchain before this step." >&2
-            exit 1
-          fi
-          echo "LDID=$LDID_BIN" >> "$GITHUB_ENV"
+          command -v ldid
+          echo "LDID=$(command -v ldid)" >> "$GITHUB_ENV"
 
       - name: Install Android OTA payload extractor
         run: |
@@ -177,6 +173,18 @@ jobs:
 
       - name: Prepare GSI build configuration and check dependencies
         working-directory: hxnu-gsi
+        env:
+          GSI_BASE: ${{ runner.temp }}/system.raw.img
+          GSI_KERNEL: ${{ runner.temp }}/gsi-prebuilt/kernel
+          GSI_OUT: ${{ runner.temp }}/gsi-out
+          GSI_GPU: arcturus
+          GSI_IOS: phone
+          GSI_IPSW: ${{ runner.temp }}/iPhone12,1_27.2_24B119_Restore.ipsw
+          LDID: ${{ env.LDID }}
+          MKAPFS: ${{ env.MKAPFS }}
+          AVBTOOL: ${{ runner.temp }}/avbtool
+          ANDROID_NDK: ${{ env.ANDROID_NDK }}
+          ANDROID_HOME: ${{ env.ANDROID_HOME }}
         run: |
           set -euxo pipefail
           echo "GSI_OUT=$RUNNER_TEMP/gsi-out" >> "$GITHUB_ENV"
