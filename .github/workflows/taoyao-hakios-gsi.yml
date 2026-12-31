@@ -4,13 +4,13 @@ on:
   workflow_dispatch:
     inputs:
       gsi_base_url:
-        description: "Direct URL to the licensed taoyao Android base ZIP or raw system.img."
-        default: "https://cdn.evolution-x.org/taoyao/17/EvolutionX-17.0-20261222-taoyao-12.5-Official.zip"
+        description: "Official Android 17 AOSP ARM64 vanilla GSI ZIP (no bundled GMS)."
+        default: "https://dl.google.com/developers/android/cinnamonbun/images/gsi/aosp_arm64-exp-CP2A.260605.012-15430684-8e545e1e.zip"
         required: true
         type: string
       gsi_base_sha256:
-        description: "SHA-256 of the exact downloaded ZIP or system.img."
-        default: "9099498ad61df2f8428a8fcdb14598d88c13a4a0128410c9a067f81760acccc7"
+        description: "SHA-256 for the official Android 17 AOSP ARM64 GSI ZIP."
+        default: "8e545e1e1e977c3b43b4e54a3af463f3e7d1c3177b120e772138334e15f48f75"
         required: true
         type: string
       confirm_base_redistribution_rights:
@@ -162,12 +162,15 @@ jobs:
           GSI_BASE_SHA256: ${{ inputs.gsi_base_sha256 }}
         run: |
           set -euxo pipefail
-          case "$GSI_BASE_URL" in
-            *dl.google.com*|*developer.android.com*)
-              echo "Do not use Google's restricted prebuilt GSI binary as a derivative-work base. Supply an AOSP/LineageOS image whose license permits modification and distribution." >&2
-              exit 1
-              ;;
-          esac
+          EXPECTED_GSI_URL="https://dl.google.com/developers/android/cinnamonbun/images/gsi/aosp_arm64-exp-CP2A.260605.012-15430684-8e545e1e.zip"
+          if [ "$GSI_BASE_URL" != "$EXPECTED_GSI_URL" ]; then
+            echo "This workflow is configured for the official Android 17 AOSP ARM64 vanilla GSI. Do not substitute a GMS image or an unverified base." >&2
+            exit 1
+          fi
+          if [ "$GSI_BASE_SHA256" != "8e545e1e1e977c3b43b4e54a3af463f3e7d1c3177b120e772138334e15f48f75" ]; then
+            echo "SHA-256 does not match the selected Android 17 AOSP ARM64 GSI." >&2
+            exit 1
+          fi
           curl -fL --retry 5 --retry-delay 5 "$GSI_BASE_URL" -o "$RUNNER_TEMP/base-download"
           echo "$GSI_BASE_SHA256  $RUNNER_TEMP/base-download" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/aosp-gsi" "$RUNNER_TEMP/payload-images"
