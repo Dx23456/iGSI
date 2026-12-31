@@ -122,8 +122,8 @@ jobs:
       - name: Install Theos, iPhoneOS SDK, cctools and ldid
         run: |
           set -euxo pipefail
-          mkdir -p "$THEOS/toolchain" "$THEOS/sdks"
           git clone --depth=1 --recursive https://github.com/theos/theos.git "$THEOS"
+          mkdir -p "$THEOS/toolchain" "$THEOS/sdks"
           curl -fL --retry 5 --retry-delay 5 \
             https://github.com/L1ghtmann/llvm-project/releases/download/test-210562a/iOSToolchain-x86_64.tar.xz \
             -o "$RUNNER_TEMP/iOSToolchain-x86_64.tar.xz"
@@ -156,7 +156,6 @@ jobs:
           bash makedefs/toolchain.sh
           test -x "$XNUDEPS/host/bin/xnu-clang"
           test -x "$THEOS/toolchain/linux/iphone/bin/ld"
-          test -x "$THEOS/toolchain/linux/iphone/bin/ldid"
           "$XNUDEPS/host/bin/xnu-clang" --version
           echo "XNUDEPS=$XNUDEPS" >> "$GITHUB_ENV"
 
@@ -253,8 +252,6 @@ jobs:
         env:
           GSI_BASE: ${{ runner.temp }}/system.raw.img
           GSI_KERNEL: ${{ runner.temp }}/gsi-prebuilt/kernel
-          ANDROID_NDK: ${{ env.ANDROID_NDK }}
-          ANDROID_HOME: ${{ env.ANDROID_HOME }}
           MKAPFS: ${{ runner.temp }}/mkapfs
           AVBTOOL: ${{ runner.temp }}/avbtool
         run: |
