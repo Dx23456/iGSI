@@ -17,7 +17,7 @@ diff --git a/gpu/host/display_out.hpp b/gpu/host/display_out.hpp
 index a6d0e6b8..ffec9e90 100644
 --- a/gpu/host/display_out.hpp
 +++ b/gpu/host/display_out.hpp
-@@ -59,8 +59,10 @@ class DisplayOut {
+@@ -59,7 +59,9 @@ class DisplayOut {
      panvk_ = drv && strcmp(drv, "libvulkan_panfrost.so") == 0;
      reader_ = make_reader(&window_);
      if (!reader_) return false;
