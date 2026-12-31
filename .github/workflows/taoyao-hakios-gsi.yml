@@ -187,6 +187,7 @@ jobs:
           (cd "$RUNNER_TEMP/ipsw-source" && go build -trimpath -o "$RUNNER_TEMP/ipsw" ./cmd/ipsw)
           chmod 0755 "$RUNNER_TEMP/ipsw"
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          export PATH="$RUNNER_TEMP:$PATH"
           git clone --depth=1 https://android.googlesource.com/platform/external/avb "$RUNNER_TEMP/avb"
           install -m 0755 "$RUNNER_TEMP/avb/avbtool.py" "$RUNNER_TEMP/avbtool"
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
