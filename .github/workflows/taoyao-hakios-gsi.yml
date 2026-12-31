@@ -37,19 +37,19 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
-      THEOS: ${{ runner.temp }}/theos
-      XNUDEPS: ${{ runner.temp }}/xnu-12377-darwin-deps
+      THEOS: /tmp/theos
+      XNUDEPS: /tmp/xnu-12377-darwin-deps
       TOOLCHAIN: cctools
       XNU_CLANG_DIR: /usr/bin
-      DARWIN_SDK: ${{ runner.temp }}/theos/sdks/iPhoneOS16.5.sdk
+      DARWIN_SDK: /tmp/theos/sdks/iPhoneOS16.5.sdk
       LDID: /usr/local/bin/ldid
-      GSI_OUT: ${{ runner.temp }}/gsi-out
+      GSI_OUT: /tmp/gsi-out
       GSI_GPU: arcturus
       GSI_IOS: phone
-      GSI_IPSW: ${{ runner.temp }}/iPhone12,1_27.2_24B119_Restore.ipsw
+      GSI_IPSW: /tmp/iPhone12,1_27.2_24B119_Restore.ipsw
       GSI_IPSW_URL: https://updates.cdn-apple.com/2026FallFCS/22a2de9b-5ef9-44b7-9ace-62f861167fd8/iPhone12,1_27.2_24B119_Restore.ipsw
       GSI_FIPS_BUILD: 24B119
-      CARGO_TARGET_DIR: ${{ runner.temp }}/cargo-target
+      CARGO_TARGET_DIR: /tmp/cargo-target
       JOBS: "2"
 
     steps:
