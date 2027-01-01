@@ -246,9 +246,16 @@ jobs:
           echo "$SHA256  $RUNNER_TEMP/upstream-hakios.img.xz" | sha256sum -c -
           xz -t "$RUNNER_TEMP/upstream-hakios.img.xz"
           xz -dk "$RUNNER_TEMP/upstream-hakios.img.xz"
-          debugfs -R "stat /system/darwin/kernel" "$RUNNER_TEMP/upstream-hakios.img"
+          UPSTREAM_IMG="$RUNNER_TEMP/upstream-hakios.img"
+          MAGIC="$(od -An -tx1 -N4 "$UPSTREAM_IMG" | tr -d ' \\n')"
+          if [ "$MAGIC" = "3aff26ed" ]; then
+            simg2img "$UPSTREAM_IMG" "$RUNNER_TEMP/upstream-hakios.raw.img"
+            UPSTREAM_IMG="$RUNNER_TEMP/upstream-hakios.raw.img"
+          fi
+          test "$(dd if="$UPSTREAM_IMG" bs=1 skip=1080 count=2 2>/dev/null | od -An -tx1 | tr -d ' \\n')" = "53ef"
+          debugfs -R "stat /system/darwin/kernel" "$UPSTREAM_IMG"
           mkdir -p "$RUNNER_TEMP/gsi-prebuilt"
-          debugfs -R "dump /system/darwin/kernel $RUNNER_TEMP/gsi-prebuilt/kernel" "$RUNNER_TEMP/upstream-hakios.img"
+          debugfs -R "dump /system/darwin/kernel $RUNNER_TEMP/gsi-prebuilt/kernel" "$UPSTREAM_IMG"
           test -s "$RUNNER_TEMP/gsi-prebuilt/kernel"
           file "$RUNNER_TEMP/gsi-prebuilt/kernel"
           echo "GSI_KERNEL=$RUNNER_TEMP/gsi-prebuilt/kernel" >> "$GITHUB_ENV"
